@@ -31,10 +31,18 @@ links. For example, replace these placeholders with local IDs.
 The speaker button mutes Sendspin playback only. The minus and plus buttons
 step the linked player's volume. Audio buttons require compatible reported
 features and an ungrouped player. The action button uses VACA Wake when
-bound, otherwise it requests Android Assist through the minimal Companion
-app's matching mobile notification service. The action uses the original Companion registration name even when the
-notify entity ID changes. An accepted request does not confirm microphone activation. Unavailable
-or ambiguous mappings disable controls. No app credentials are needed.
+configured. Otherwise Home Assistant routes the Android Assist request
+through the Companion device ID. The minimal Android app must be registered
+for notifications. A successful request does not confirm microphone activation.
+
+## Security and upgrades in 0.5.18
+
+- The backend checks administrator status, entity permissions, current device ownership and availability for each Show command. An unavailable VACA button will never fall back to another assistant.
+- Components must share their recognized parent’s configuration entry. If a card stops showing a control after an upgrade, check which integration owns that entity. Hidden and disabled entities omit readings and control metadata.
+- Administrator URL overrides apply to all administrators. Use HTTPS and verify external destinations before opening them. The panel warns about external sites and unencrypted HTTP.
+- Concurrent favorites saves are serialized. If two tabs replace the same device’s list, the last saved list wins.
+
+Existing Show mappings can stay in place. Restart Home Assistant Core after replacing the integration and reload open browser tabs to load the updated controls.
 
 Room labels come from the primary device's area. To change a label, assign an area to the device in Home Assistant. For Shows, use the Companion device. Separate camera and media player records can have their own areas.
 

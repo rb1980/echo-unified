@@ -178,3 +178,11 @@ def test_controller_app_is_not_a_satellite_and_current_ha_app_url_is_supported()
         "integration_domains": ["hassio"],
     }
     assert compose_fleet([root], [], {}, {}) == []
+
+
+@pytest.mark.parametrize(
+    "char", ["\u202e", "\u2066", "\u200b", "\x7f", "\x85", "\u00a0", "\u2028"]
+)
+def test_reject_invisible_admin_url_characters(char):
+    assert safe_url(f"https://example.org/a{char}b") is None
+    assert safe_url(f"https://a{char}b.example/") is None

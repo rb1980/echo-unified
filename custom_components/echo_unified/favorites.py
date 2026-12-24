@@ -7,6 +7,7 @@ all. No device state, credentials or other user data is written here.
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import re
 
@@ -103,16 +104,19 @@ async def async_set_favorites(hass, user_id, device_id, entity_ids):
     ids = clean_entity_ids(entity_ids)
     if ids is None:
         raise ValueError("Favorites must be a list of entity ids")
-    users = hass.data.get(DOMAIN, {}).get("favorites")
-    if not isinstance(users, dict):
-        users = await async_load(hass)
-    user = dict(users.get(user_id) or {})
-    if device_id not in user and len(user) >= MAX_DEVICES_PER_USER:
-        raise ValueError("Too many devices with favorites")
-    user[device_id] = ids
-    updated = {**users, user_id: user}
-    # Stars are infrequent; saving immediately keeps browsers consistent and
-    # avoids a pending write if Home Assistant stops right after a change.
-    await _store(hass).async_save({"users": updated})
-    hass.data.setdefault(DOMAIN, {})["favorites"] = updated
-    return ids
+    # One storage record contains all users, so lock the entire transaction.
+    lock = hass.data.setdefault(DOMAIN, {}).setdefault("favorites_lock", asyncio.Lock())
+    async with lock:
+        users = hass.data.get(DOMAIN, {}).get("favorites")
+        if not isinstance(users, dict):
+            users = await async_load(hass)
+        user = dict(users.get(user_id) or {})
+        if device_id not in user and len(user) >= MAX_DEVICES_PER_USER:
+            raise ValueError("Too many devices with favorites")
+        user[device_id] = ids
+        updated = {**users, user_id: user}
+        # Stars are infrequent; saving immediately keeps browsers consistent and
+        # avoids a pending write if Home Assistant stops right after a change.
+        await _store(hass).async_save({"users": updated})
+        hass.data.setdefault(DOMAIN, {})["favorites"] = updated
+        return ids

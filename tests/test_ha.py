@@ -108,7 +108,7 @@ async def test_setup_reload_does_not_register_static_paths_or_commands_twice(has
         assert panel.call_args.kwargs["require_admin"] is True
         assert await async_unload_entry(hass, entry)
         assert await async_setup_entry(hass, entry)
-        assert register.call_count == 6
+        assert register.call_count == 7
         assert hass.http.async_register_static_paths.call_count == 1
         await async_unload_entry(hass, entry)
 
@@ -238,3 +238,39 @@ async def test_native_admin_metadata_uses_public_runtime_connection_and_override
     assert (
         snapshot(hass)["devices"][0]["native_admin"]["url"] == "http://192.0.2.4:8080/"
     )
+
+
+async def test_snapshot_reads_only_visible_fleet_states(hass):
+    entry = MockConfigEntry(domain="esphome")
+    entry.add_to_hass(hass)
+    devices = dr.async_get(hass)
+    registry = er.async_get(hass)
+    for name in ("visible", "hidden", "disabled", "foreign"):
+        device = devices.async_get_or_create(
+            config_entry_id=entry.entry_id,
+            identifiers={("esphome", name)},
+            manufacturer="TECHO5" if name != "foreign" else "Other",
+        )
+        row = registry.async_get_or_create(
+            "select",
+            "esphome",
+            name,
+            suggested_object_id=name,
+            config_entry=entry,
+            device_id=device.id,
+            hidden_by=er.RegistryEntryHider.USER if name == "hidden" else None,
+            disabled_by=er.RegistryEntryDisabler.USER if name == "disabled" else None,
+        )
+        hass.states.async_set(
+            row.entity_id, name, {"options": [name, "choice-" + name], "min": 1}
+        )
+    with patch.object(type(hass.states), "get", wraps=hass.states.get) as get:
+        data = snapshot(hass)
+        assert {c.args[0] for c in get.call_args_list} == {"select.visible"}
+    assert len(data["devices"]) == 3
+    for device in data["devices"]:
+        entity = device["entities"][0]
+        if entity["hidden"] or entity["disabled"]:
+            assert entity["metadata"] == {}
+            assert not {"value", "options"} & entity["ui"].keys()
+            assert not entity["ui"]["writable"]

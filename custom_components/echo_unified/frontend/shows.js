@@ -11,26 +11,16 @@ export function showControls(hass, links = {}) {
   const muted = attrs.is_volume_muted;
   const step = ready && (attrs.supported_features & 1024) && Number.isFinite(level);
   const canMute = ready && (attrs.supported_features & 8) && typeof muted === 'boolean';
-  // Companion registers notification actions from the original app name.
-  // Renaming an HA entity or overriding a device label does not rename that action.
-  const registration = links.registration?.toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'');
-  const notify = registration ? 'mobile_app_'+registration : links.notify?.replace(/^notify\./,'mobile_app_');
-  const wake = links.wake ? active(states[links.wake]) :
-    notify && active(states[links.notify]) && hass?.services?.notify?.[notify];
-  const media = (service, extra={}) => ['media_player',service,{entity_id:links.player,...extra}];
+  const wake = links.wake || links.notify;
   return {
     level: ready && Number.isFinite(level) ? level : null,
     muted: ready && muted === true,
     grouped,
     calls: {
-      mute: canMute && media('volume_mute',{is_volume_muted:!muted}),
-      down: step && level > 0 && media('volume_down'),
-      up: step && level < 1 && media('volume_up'),
-      action: wake && (links.wake ? ['button','press',{entity_id:links.wake}] :
-        ['notify',notify,{message:'command_activity',data:{
-          intent_action:'android.intent.action.ASSIST',
-          intent_package_name:'io.homeassistant.companion.android.minimal'
-        }}])
+      mute: canMute && links.player,
+      down: step && level > 0 && links.player,
+      up: step && level < 1 && links.player,
+      action: active(states[wake]) && wake
     }
   };
 }
@@ -52,20 +42,13 @@ export function showRow(controls, pending) {
   }).join('')+'</div>';
 }
 
-export async function sendShowCommand(getHass, links, action) {
-  const before = showControls(getHass(),links);
-  const call = before.calls[action];
-  if (!Array.isArray(call)) throw Error('Control unavailable.');
-  await getHass().callService(...call);
-  if (action==='action') return 'Assistant requested';
-  for (let i=0;i<40;i++) {
-    const now = showControls(getHass(),links);
-    if (action==='mute') {
-      if (now.calls.mute && now.muted!==before.muted) return now.muted?'Sendspin muted':'Sendspin unmuted';
-    } else if (now.level!==null && (action==='up'?now.level>before.level:now.level<before.level)) {
-      return 'Volume '+Math.round(now.level*100)+'%';
-    }
-    await new Promise(resolve=>setTimeout(resolve,100));
-  }
-  throw Error('Player did not confirm the change.');
+export async function sendShowCommand(hass, deviceId, links, action) {
+  const target = showControls(hass, links).calls[action];
+  if (typeof target !== 'string') throw Error('Control unavailable.');
+  const result = await hass.callWS({
+    type:'echo_unified/show_command', device_id:deviceId, action, expected_entity:target
+  });
+  if (result.requested) return 'Assistant requested';
+  if (typeof result.muted === 'boolean') return result.muted ? 'Sendspin muted' : 'Sendspin unmuted';
+  return 'Volume '+Math.round(result.level*100)+'%';
 }

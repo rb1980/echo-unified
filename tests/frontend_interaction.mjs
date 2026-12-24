@@ -254,41 +254,33 @@ const ha = {
     [second.player]:{state:'idle',attributes:{...attrs}},
     [first.notify]:{state:'unknown'}, [second.wake]:{state:'unknown'}
   },
-  async callService(domain,service,data) {
-    showCalls.push([domain,service,data]);
-    if(domain!=='media_player')return;
-    const a=this.states[data.entity_id].attributes;
-    if(service==='volume_mute')a.is_volume_muted=data.is_volume_muted;
-    else a.volume_level+=service==='volume_up'?.05:-.05;
+  async callWS(msg) {
+    showCalls.push(msg);
+    return msg.action==='action'?{requested:true}:msg.action==='mute'?{muted:true}:{level:.6};
   }
 };
 assert.equal(showRow(showControls(ha,first),false).match(/<button/g).length,4);
-for(const target of [first,second]){
-  for(const action of ['up','down','mute','mute']){
-    await sendShowCommand(()=>ha,target,action);
-    assert.equal(showCalls.at(-1)[2].entity_id,target.player);
+for (const [id,target] of [['one',first],['two',second]]) {
+  for(const action of ['up','down','mute','mute','action']){
+    await sendShowCommand(ha,id,target,action);
+    assert.deepEqual(showCalls.at(-1),{type:'echo_unified/show_command',device_id:id,action,
+      expected_entity:action==='action'?(target.wake||target.notify):target.player});
   }
-  await sendShowCommand(()=>ha,target,'action');
 }
-assert.equal(showCalls[4][1],'mobile_app_first');
-assert.equal(showCalls[4][2].data.intent_action,'android.intent.action.ASSIST');
-assert.deepEqual(showCalls.at(-1),['button','press',{entity_id:second.wake}]);
 ha.states[second.wake].state='unavailable';
 ha.states[first.player].attributes.group_members=[first.player,second.player];
 ha.states[second.player].attributes.volume_level=1;
 for(const [target,action] of [[first,'mute'],[second,'up'],[second,'action'],[{},'down']]){
-  await assert.rejects(sendShowCommand(()=>ha,target,action),/unavailable/);
+  await assert.rejects(sendShowCommand(ha,'one',target,action),/unavailable/);
 }
 assert.equal(showCalls.length,10);
-console.log('Show audio and assistant routing: ok');
-
 shows.data={show_links:{one:{notify:'notify.echo_show_1'}}};
 ha.states['notify.echo_show_1']={state:'unknown'};
 ha.services.notify.mobile_app_echo_show_8={};
 ha.services.notify.mobile_app_echo_show_1={};
-assert.equal(showControls(ha,shows.showLinks('one')).calls.action[1],'mobile_app_echo_show_8');
-delete ha.services.notify.mobile_app_echo_show_8;
-assert.ok(!showControls(ha,shows.showLinks('one')).calls.action);
+await sendShowCommand(ha,'one',shows.showLinks('one'),'action');
+assert.deepEqual(showCalls.at(-1),{type:'echo_unified/show_command',device_id:'one',action:'action',expected_entity:'notify.echo_show_1'});
+console.log('Show audio and assistant routing: ok');
 
 shows._hass={areas:{office:{name:'Office & Bar'}},devices:{one:{area_id:'office'}}};
 assert.match(shows.showCard(shows.shows[0]),/Room · <\/span>Office &amp; Bar/);
@@ -297,3 +289,28 @@ assert.match(shows.showCard(shows.shows[1]),/Room · <\/span>Unassigned/);
 shows._hass.devices.one.area_id=null;
 assert.match(shows.roomLine({id:'one',area_id:'office'}),/Unassigned/);
 console.log('Fleet area labels: ok');
+
+const {nativeAdmin}=await import('../custom_components/echo_unified/frontend/admin.js');
+const {entityCards}=await import('../custom_components/echo_unified/frontend/entities.js');
+const {audioPanel}=await import('../custom_components/echo_unified/frontend/audio.js');
+globalThis.location={origin:'https://ha.example'};
+const adminLink=url=>nativeAdmin({native_admin:{url}});
+assert.match(adminLink('http://device.example'),/unencrypted HTTP/);
+assert.match(adminLink('https://device.example'),/outside Home Assistant/);
+assert.match(adminLink('https://device.example'),/shared with all administrators/);
+assert.doesNotMatch(adminLink('https://ha.example/path'),/outside Home Assistant/);
+assert.doesNotMatch(adminLink('/hassio/ingress/demo'),/outside Home Assistant/);
+assert.match(adminLink('/hassio/ingress/demo'),/href="\/hassio\/ingress\/demo"/);
+for (const value of ['javascript:invalid','https://host.example/\u202e','//other.example','https://user@host.example']){
+  assert.doesNotMatch(adminLink(value),/href=/);
+}
+const unusual='"<fixture>&';
+for(const markup of [
+  art(unusual),audioPanel({controls:{}},false,null,{empty:unusual}),
+  audioPanel({controls:{gain:{value:unusual},[unusual]:{value:2}}}),
+  entityCards([{entity_id:unusual,name:unusual,metadata:{},ui:{widget:'number',min:unusual,max:unusual,step:unusual,value:unusual}}])
+]){
+  assert.ok(!markup.includes('<fixture>'));
+  assert.match(markup,/&quot;&lt;fixture&gt;&amp;/);
+}
+console.log('Admin destination warnings and markup escaping: ok');

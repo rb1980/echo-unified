@@ -17,7 +17,13 @@ def device(id="dot", manufacturer="TECHO5", **kw):
     # Tests that need a device without it must pass integration_domains explicitly.
     defaults = {"integration_domains": ["esphome"]} if manufacturer == "TECHO5" else {}
     defaults.update(kw)
-    return {"id": id, "manufacturer": manufacturer, "name": id, **defaults}
+    return {
+        "id": id,
+        "config_entry_id": "fixture",
+        "manufacturer": manufacturer,
+        "name": id,
+        **defaults,
+    }
 
 
 def entity(id="number.renamed", device_id="playback", **kw):
@@ -272,7 +278,6 @@ def test_duplicate_esphome_and_music_assistant_devices_collapse_to_esphome():
 # ---------------------------------------------------------------------------
 
 
-
 def _make_esphome_device(device_id, name, model, sw_version, mac):
     """Mirror of a live ESPHome TECHO5 device as seen in the HA device registry."""
     return {
@@ -309,7 +314,9 @@ def _make_ma_entities(device_id, player_id, media_player_entity_id, button_entit
         {
             "entity_id": media_player_entity_id,
             "device_id": device_id,
-            "original_name": media_player_entity_id.split(".")[-1].replace("_", " ").title(),
+            "original_name": media_player_entity_id.split(".")[-1]
+            .replace("_", " ")
+            .title(),
             "platform": "music_assistant",
         },
         {
@@ -431,7 +438,10 @@ SAMPLE_MA_ENTITIES = (
 )
 
 SAMPLE_MA_STATES = {
-    "media_player.dot1": {"state": "idle", "attributes": {"volume_level": 0.6, "mass_player_type": "speaker"}},
+    "media_player.dot1": {
+        "state": "idle",
+        "attributes": {"volume_level": 0.6, "mass_player_type": "speaker"},
+    },
     "media_player.dot2": {"state": "idle", "attributes": {"volume_level": 0.6}},
     "media_player.hush_one": {"state": "idle", "attributes": {"volume_level": 0.6}},
     "media_player.hush_two": {"state": "idle", "attributes": {"volume_level": 0.6}},
@@ -499,3 +509,35 @@ def test_music_assistant_techo5_radar_phantom_excluded_in_isolation():
         "Music Assistant echo-radar device (manufacturer=TECHO5, "
         "integration_domains=[music_assistant]) must be excluded from the fleet"
     )
+
+
+def test_shared_hub_cannot_promote_parent_or_other_devices():
+    devices = [
+        device("bridge", None),
+        device("dot", via_device_id="bridge"),
+        device("playback", None, via_device_id="dot"),
+        device("sibling", None, via_device_id="bridge"),
+        device("foreign", None, via_device_id="dot", config_entry_id="other"),
+        device("orphan", None, via_device_id="foreign"),
+        device("second", via_device_id="bridge", config_entry_id="other"),
+    ]
+    rows = [entity("switch." + d["id"], d["id"]) for d in devices]
+    result = compose(devices, rows, {}, {})
+    assert {d["id"]: {r["device_id"] for r in d["entities"]} for d in result} == {
+        "dot": {"dot", "playback"},
+        "second": {"second"},
+    }
+
+
+def test_missing_entry_id_does_not_prove_shared_ownership():
+    result = compose(
+        [
+            device(config_entry_id=None),
+            device("child", None, via_device_id="dot", config_entry_id=None),
+        ],
+        [entity(device_id="child")],
+        {},
+        {},
+    )
+    assert result[0]["component_count"] == 0
+    assert result[0]["entities"] == []

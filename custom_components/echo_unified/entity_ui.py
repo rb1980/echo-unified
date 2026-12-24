@@ -105,7 +105,9 @@ def describe(entity, state):
     value = state.get("state") if state else None
     domain = entity["domain"]
     ui = {"page": page_for(entity), "widget": "ha_dialog", "writable": False}
-    available = entity["available"] and not entity["disabled"] and not entity["hidden"]
+    if entity["disabled"] or entity["hidden"]:
+        return ui
+    available = entity["available"]
     if domain == "button":
         ui.update(widget="action", writable=available)
     elif domain in ("switch", "light"):

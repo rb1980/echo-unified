@@ -2,6 +2,7 @@
 
 import ipaddress
 import re
+import unicodedata
 from urllib.parse import urlsplit, urlunsplit
 
 LABELS = {
@@ -17,7 +18,10 @@ def safe_url(value):
     """Allow credential-free web links and HA's declared add-on shortcut only."""
     if not isinstance(value, str) or len(value) > 2048:
         return None
-    if any(ord(c) <= 32 for c in value) or "\\" in value:
+    if (
+        any(c.isspace() or unicodedata.category(c).startswith("C") for c in value)
+        or "\\" in value
+    ):
         return None
     if value.startswith(("homeassistant://app/", "homeassistant://config/app/")):
         slug = value.split("/app/", 1)[1]

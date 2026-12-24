@@ -194,3 +194,32 @@ async def test_non_admin_cannot_set_favorites(
         result = await client.receive_json()
     assert result["success"] is False
     assert favorites.favorites_for(hass, hass_read_only_user.id) == {}
+
+
+async def test_concurrent_favorites_keep_both_users_and_devices(hass, hass_storage):
+    import asyncio
+    from unittest.mock import AsyncMock
+
+    await favorites.async_load(hass)
+    saved = []
+
+    async def write(payload):
+        await asyncio.sleep(0)
+        saved.append(payload)
+
+    with patch.object(favorites, "_store", return_value=AsyncMock(async_save=write)):
+        await asyncio.gather(
+            *(
+                favorites.async_set_favorites(hass, user, device, ["switch.mute"])
+                for user, device in [
+                    ("alice", "one"),
+                    ("bob", "two"),
+                    ("alice", "three"),
+                ]
+            )
+        )
+    assert saved[-1]["users"] == {
+        "alice": {"one": ["switch.mute"], "three": ["switch.mute"]},
+        "bob": {"two": ["switch.mute"]},
+    }
+    assert hass.data[DOMAIN]["favorites"] == saved[-1]["users"]

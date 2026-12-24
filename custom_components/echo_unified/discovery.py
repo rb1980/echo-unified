@@ -68,7 +68,9 @@ def runtime_evidence(device):
             # This rejects Music Assistant clones that copy the TECHO5 manufacturer.
             if "esphome" in integration_domains:
                 evidence.append((RUNTIMES[manufacturer], "manufacturer"))
-        elif manufacturer not in _AMBIENT_RUNTIMES or manufacturer in integration_domains:
+        elif (
+            manufacturer not in _AMBIENT_RUNTIMES or manufacturer in integration_domains
+        ):
             # Ambient runtimes: require the matching domain (unchanged from v0.5.8).
             evidence.append((RUNTIMES[manufacturer], "manufacturer"))
     for domain in device.get("integration_domains", []):
@@ -77,20 +79,34 @@ def runtime_evidence(device):
     return evidence
 
 
-def compose_fleet(devices, entities, states, declared):
-    """Gather a physical root and descendants, retaining offline/disabled metadata."""
+def fleet_groups(devices):
+    """Anchor each group at a recognized device, never an unverified hub."""
     by_id = {d["id"]: d for d in devices}
     groups = {}
     for device in devices:
-        current, seen = device, set()
-        while current.get("via_device_id") in by_id:
-            if current["id"] in seen:
-                current = None
+        entry = device.get("config_entry_id")
+        current, seen, root = device, set(), None
+        while current:
+            if current["id"] in seen or current.get("disabled_by"):
+                root = None
                 break
             seen.add(current["id"])
-            current = by_id[current["via_device_id"]]
-        if current is not None:
-            groups.setdefault(current["id"], []).append(device)
+            if runtime_evidence(current):
+                root = current["id"]
+            parent = by_id.get(current.get("via_device_id"))
+            if not entry or not parent or parent.get("config_entry_id") != entry:
+                break
+            current = parent
+        if root is not None:
+            groups.setdefault(root, []).append(device)
+    return groups
+
+
+def compose_fleet(devices, entities, states, declared, *, groups=None):
+    """Gather the verified root and only its own integration's descendants."""
+    by_id = {d["id"]: d for d in devices}
+    if groups is None:
+        groups = fleet_groups(devices)
     fleet = []
     for root_id, family in groups.items():
         root = by_id[root_id]
@@ -110,7 +126,11 @@ def compose_fleet(devices, entities, states, declared):
             if entity.get("device_id") not in own:
                 continue
             entity_id = entity["entity_id"]
-            state = states.get(entity_id)
+            state = (
+                None
+                if entity.get("disabled_by") or entity.get("hidden_by")
+                else states.get(entity_id)
+            )
             attrs = state.get("attributes", {}) if state else {}
             metadata = {
                 k: attrs[k]

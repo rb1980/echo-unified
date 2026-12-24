@@ -14,6 +14,7 @@ from .websocket import (
     ws_set_audio,
     ws_set_entity,
     ws_set_favorites,
+    ws_show_command,
     ws_step_volume,
     ws_subscribe,
 )
@@ -38,6 +39,7 @@ async def async_setup_entry(hass, entry):
         websocket_api.async_register_command(hass, ws_subscribe)
         websocket_api.async_register_command(hass, ws_set_audio)
         websocket_api.async_register_command(hass, ws_step_volume)
+        websocket_api.async_register_command(hass, ws_show_command)
         websocket_api.async_register_command(hass, ws_set_entity)
         websocket_api.async_register_command(hass, ws_set_admin_url)
         websocket_api.async_register_command(hass, ws_set_favorites)
@@ -47,7 +49,7 @@ async def async_setup_entry(hass, entry):
         hass,
         frontend_url_path=PANEL_PATH,
         webcomponent_name="echo-unified-panel",
-        module_url=f"{FRONTEND_PATH}/panel.js?v=0.5.17",
+        module_url=f"{FRONTEND_PATH}/panel.js?v=0.5.18",
         sidebar_title=TITLE,
         sidebar_icon="mdi:speaker-multiple",
         embed_iframe=False,

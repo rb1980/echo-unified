@@ -5,7 +5,6 @@ from time import monotonic
 import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import callback
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later
 
 from .const import DOMAIN
@@ -15,7 +14,7 @@ from .favorites import (
     favorites_for,
 )
 from .ha_discovery import snapshot
-from .show_bindings import resolve_links
+from .show_control import verified_links
 
 _SNAPSHOT_DEBOUNCE_SECONDS = 0.5
 # Limits unsolicited discovery pushes only. set_audio/set_entity below are
@@ -40,7 +39,7 @@ def ws_subscribe(hass, connection, msg):
         pending = None
         data = snapshot(hass)
         if links := hass.data[DOMAIN].get("show_links"):
-            data["show_links"] = resolve_links(links, er.async_get(hass).entities.values())
+            data["show_links"] = verified_links(hass, links)
         data["favorites"] = favorites_for(hass, connection.user.id)
         entity_ids = {e["entity_id"] for d in data["devices"] for e in d["entities"]}
         connection.send_message(websocket_api.event_message(msg["id"], data))
@@ -241,3 +240,31 @@ async def ws_set_favorites(hass, connection, msg):
     # Each subscription sends its own user's list, so this only refreshes stars.
     hass.bus.async_fire("echo_unified_admin_updated")
     connection.send_result(msg["id"], {"saved": True, "entity_ids": saved})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/show_command",
+        vol.Required("device_id"): str,
+        vol.Required("action"): vol.In(("mute", "up", "down", "action")),
+        vol.Required("expected_entity"): str,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_show_command(hass, connection, msg):
+    from .control import ControlError
+    from .show_control import show_command
+
+    try:
+        result = await show_command(
+            hass,
+            connection.user,
+            msg["device_id"],
+            msg["action"],
+            msg["expected_entity"],
+        )
+    except ControlError as err:
+        connection.send_error(msg["id"], err.code, str(err))
+    else:
+        connection.send_result(msg["id"], result)

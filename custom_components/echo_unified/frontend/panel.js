@@ -1,10 +1,10 @@
-import {showControls,showRow,sendShowCommand} from './shows.js?v=0.5.17';
-import {nativeAdmin} from './admin.js';
-import {art} from './art.js?v=0.5.14';
-import {audioPanel} from './audio.js?v=0.5.13';
-import {entityCards} from './entities.js?v=0.5.13';
-import {favoriteIds} from './favorites.js?v=0.5.13';
-import {ACTION_HOLD_MS,fleetControls} from './fleet.js?v=0.5.14';
+import {showControls,showRow,sendShowCommand} from './shows.js?v=0.5.18';
+import {nativeAdmin} from './admin.js?v=0.5.18';
+import {art} from './art.js?v=0.5.18';
+import {audioPanel} from './audio.js?v=0.5.18';
+import {entityCards} from './entities.js?v=0.5.18';
+import {favoriteIds} from './favorites.js?v=0.5.18';
+import {ACTION_HOLD_MS,fleetControls} from './fleet.js?v=0.5.18';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export class EchoUnifiedPanel extends HTMLElement {
  constructor(){super();this.attachShadow({mode:'open'});this.data=null;this.error='';this.selected=null;this.generation=0;this.pending=new Set();this.messages=new Map();this.messageTimers=new Map();this.editing=false;this.interacting=false;this.renderDeferred=false;this.expanded=new Map();this.activePage=null;this.search='';this.offset=0;this.infoOffset=0;}
@@ -39,7 +39,7 @@ export class EchoUnifiedPanel extends HTMLElement {
    if(generation!==this.generation)return;
    const mobile=new Set(entries.filter(e=>e.domain==='mobile_app').map(e=>e.entry_id));
    this.shows=candidates.filter(({device})=>companion(device)||device.config_entries?.some(id=>mobile.has(id)))
-    .map(({device,gen})=>({id:device.id,area_id:device.area_id,registration:device.name,name:device.name_by_user||device.name||'Echo Show 8',gen})).sort((a,b)=>a.gen-b.gen);
+    .map(({device,gen})=>({id:device.id,area_id:device.area_id,name:device.name_by_user||device.name||'Echo Show 8',gen})).sort((a,b)=>a.gen-b.gen);
   }catch{
    if(generation!==this.generation)return;
    this.showError=true;
@@ -52,17 +52,12 @@ export class EchoUnifiedPanel extends HTMLElement {
   const room=area?(this._hass?.areas?.[area]?.name||'Unknown'):'Unassigned';
   return `<p class="fleet-room" style="font-size:13px;color:inherit;margin-top:10px;overflow-wrap:anywhere"><span style="opacity:.7">Room · </span>${esc(room)}</p>`;
  }
- showLinks(id){
-  const links=this.data?.show_links?.[id];
-  if(!links?.notify)return links;
-  const registration=this.shows?.find(show=>show.id===id)?.registration;
-  return {...links,registration};
- }
+ showLinks(id){return this.data?.show_links?.[id];}
  async runShow(id,action){
   if(this.pending.has(id)||!this.shows?.some(s=>s.id===id))return;
   this.pending.add(id);this.messages.delete(id);this.renderWhenIdle();
   try{
-   const message=await sendShowCommand(()=>this._hass,this.showLinks(id),action);
+   const message=await sendShowCommand(this._hass,id,this.showLinks(id),action);
    this.setMessage(id,message,1800);
   }catch(error){this.setMessage(id,error.message||'Show command failed.');}
   finally{this.pending.delete(id);if(this.isConnected)this.renderWhenIdle();}
@@ -96,7 +91,7 @@ export class EchoUnifiedPanel extends HTMLElement {
   (this.shows||[]).filter(show=>!devices.some(d=>d.id===show.id)).map(show=>this.showCard(show)).join('');}
  render(){const devices=this.data?.devices||[],selected=devices.find(d=>d.id===this.selected);
  this.renderedFleet=this.data&&!selected?this.fleetMarkup(devices):null;
- this.shadowRoot.innerHTML=`<style>@import url("/echo-unified-frontend/polish.css?v=0.5.17");
+ this.shadowRoot.innerHTML=`<style>@import url("/echo-unified-frontend/polish.css?v=0.5.18");
  :host{display:block;background:var(--primary-background-color,#081622);color:var(--primary-text-color,#e8f1f7);min-height:100%;font:15px/1.5 system-ui}*{box-sizing:border-box}.wrap{max-width:1300px;margin:auto;padding:28px}header{display:flex;justify-content:space-between;align-items:center;gap:16px}h1{margin:0;font-size:30px}p{color:var(--secondary-text-color,#9db1c1)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:20px;margin-top:24px}.card,.detail{padding:24px;border:1px solid var(--divider-color,#294454);border-radius:18px;background:var(--card-background-color,#102431)}.native-admin{padding:20px;margin-top:20px;border:1px solid var(--divider-color,#294454);border-radius:14px}.admin-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}.admin-heading h3{margin:4px 0}.admin-heading a{color:inherit;text-decoration:none}.software-info{display:flex;gap:20px;flex-wrap:wrap}.software-info dt{font-size:12px;opacity:.7}.software-info dd{margin:0;overflow-wrap:anywhere}.admin-address{font-size:13px;overflow-wrap:anywhere}.native-admin form{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-top:12px}.native-admin input{display:block;padding:10px;width:340px;max-width:100%;background:var(--secondary-background-color);color:inherit;border:1px solid var(--divider-color);border-radius:6px}.settings-nav{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0}.settings-nav button.active{background:var(--primary-color,#267b84);color:white}.entity-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin:20px 0}.entity-card{border:1px solid var(--divider-color,#294454);border-radius:12px;padding:16px}.entity-card h4{margin:0 0 6px}.entity-card small{display:block;opacity:.7;margin-bottom:12px}.entity-card form{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.entity-card input,.entity-card select{max-width:100%;min-width:0;padding:8px;color:inherit;background:var(--secondary-background-color,#183340);border:1px solid var(--divider-color,#294454);border-radius:6px}.entity-card input[type=checkbox]{width:24px;height:24px}.entity-card select{width:100%}.entity-info{display:block;margin-top:12px;border:0;background:transparent;color:var(--primary-color,#76dcf2);text-decoration:underline}.settings-search{padding:10px;width:100%;max-width:450px;margin:12px 0}.pager{display:flex;gap:12px;align-items:center}.audio-panel{max-width:740px;padding:20px 0}.audio-control{display:block;margin:20px 0}.audio-control span{display:flex;justify-content:space-between;margin-bottom:8px}.audio-control input[type=range]{width:100%;accent-color:var(--primary-color,#76dcf2)}.audio-control input[type=checkbox]{width:24px;height:24px}.audio-control small{display:block;opacity:.75}.message{padding:12px;background:var(--secondary-background-color,#183340);border-radius:8px}button{font:inherit;color:inherit;cursor:pointer}button:focus-visible{outline:3px solid var(--primary-color,#76dcf2)}.card{text-align:center;width:100%}.card:hover{border-color:var(--primary-color,#76dcf2)}svg{width:170px;max-width:100%}.offline{opacity:.7}.tag{font-size:12px;text-transform:uppercase;letter-spacing:.06em}.toolbar{padding:8px 16px;border:1px solid var(--divider-color,#294454);border-radius:10px;background:transparent}.rows{overflow:auto}table{border-collapse:collapse;width:100%;text-align:left}td,th{padding:10px;border-bottom:1px solid var(--divider-color,#294454)}code{overflow-wrap:anywhere}h2{margin:12px 0}.notice{padding:16px;border-left:3px solid var(--primary-color,#76dcf2)}@media(max-width:600px){.wrap{padding:16px}header{align-items:start;flex-direction:column}}
  </style><main class="wrap"><header><div><div class="tag">Fleet administration${this.data?' · '+new Set([...devices,...(this.shows||[])].map(d=>d.id)).size+' devices':''}</div><h1>Echo Unified</h1></div><button class="toolbar" id="refresh">Refresh discovery</button></header>
  ${this.error?`<p role="alert">Discovery failed: ${esc(this.error)}</p>`:!this.data?'<p role="status">Reading Home Assistant device registries…</p>':''}

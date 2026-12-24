@@ -8,7 +8,7 @@ from aioesphomeapi import build_device_unique_id
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
-from .discovery import compose_fleet
+from .discovery import compose_fleet, fleet_groups
 from .entity_ui import describe, organize
 from .native_admin import describe_admin, safe_url
 
@@ -33,6 +33,7 @@ def snapshot(hass):
     devices = [
         {
             "id": d.id,
+            "config_entry_id": d.config_entry_id,
             "name": d.name,
             "name_by_user": d.name_by_user,
             "manufacturer": d.manufacturer,
@@ -49,17 +50,6 @@ def snapshot(hass):
             ),
         }
         for d in registry_devices
-    ]
-    entities = [
-        {
-            "entity_id": e.entity_id,
-            "device_id": e.device_id,
-            "original_name": e.original_name,
-            "disabled_by": e.disabled_by,
-            "hidden_by": e.hidden_by,
-            "entity_category": e.entity_category,
-        }
-        for e in registry.entities.values()
     ]
     declared = {}
     connections = {}
@@ -104,11 +94,24 @@ def snapshot(hass):
         for registered in er.async_entries_for_config_entry(registry, entry.entry_id):
             if registered.unique_id in native:
                 declared[registered.entity_id] = native[registered.unique_id]
-    # Read only states represented in the entity registry. Copy only the fields
-    # used by the UI and role mapper; async_all() copies every HA state and its
-    # attributes on every panel refresh, including unrelated integrations.
+    groups = fleet_groups(devices)
+    owners = {d["id"]: d["config_entry_id"] for group in groups.values() for d in group}
+    entities = [
+        {
+            "entity_id": e.entity_id,
+            "device_id": e.device_id,
+            "original_name": e.original_name,
+            "disabled_by": e.disabled_by,
+            "hidden_by": e.hidden_by,
+            "entity_category": e.entity_category,
+        }
+        for e in registry.entities.values()
+        if e.device_id in owners and e.config_entry_id == owners[e.device_id]
+    ]
     states = {}
     for entity in entities:
+        if entity["disabled_by"] or entity["hidden_by"]:
+            continue
         state = hass.states.get(entity["entity_id"])
         if state is not None:
             states[state.entity_id] = {
@@ -119,7 +122,7 @@ def snapshot(hass):
                     if key in state.attributes
                 },
             }
-    fleet = compose_fleet(devices, entities, states, declared)
+    fleet = compose_fleet(devices, entities, states, declared, groups=groups)
     for device in fleet:
         for entity in device["entities"]:
             entity["ui"] = describe(entity, states.get(entity["entity_id"]))

@@ -15,7 +15,7 @@ export function entityCards(rows, pending, favorites) {
   } else if (ui.widget === 'toggle') {
    control = `<input aria-label="${name}" type="checkbox" data-entity-toggle="${id}" ${ui.value ? 'checked' : ''} ${disabled}>`;
   } else if (ui.widget === 'number' || ui.widget === 'slider') {
-   control = `<form data-entity-form="${id}"><input aria-label="${name}" type="number" min="${ui.min}" max="${ui.max}" step="${ui.step}" value="${ui.value ?? ''}" ${disabled}><span class="unit">${unit}</span><button class="toolbar" ${disabled}>Apply</button></form>`;
+   control = `<form data-entity-form="${id}"><input aria-label="${name}" type="number" min="${escapeHtml(ui.min)}" max="${escapeHtml(ui.max)}" step="${escapeHtml(ui.step)}" value="${escapeHtml(ui.value ?? '')}" ${disabled}><span class="unit">${unit}</span><button class="toolbar" ${disabled}>Apply</button></form>`;
   } else if (ui.widget === 'select') {
    const options = ui.options.map(option => `<option value="${escapeHtml(option)}" ${ui.value === option ? 'selected' : ''}>${escapeHtml(option)}</option>`).join('');
    control = `<form data-entity-form="${id}"><select aria-label="${name}" ${disabled}>${options}</select><button class="toolbar" ${disabled}>Apply</button></form>`;
