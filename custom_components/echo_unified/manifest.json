@@ -1,0 +1,21 @@
+{
+  "domain": "echo_unified",
+  "name": "Echo Unified",
+  "codeowners": [
+    "@rb1980"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "frontend",
+    "http",
+    "panel_custom",
+    "websocket_api",
+    "esphome"
+  ],
+  "documentation": "https://github.com/rb1980/echo-unified",
+  "integration_type": "service",
+  "iot_class": "local_push",
+  "requirements": [],
+  "version": "0.5.17",
+  "issue_tracker": "https://github.com/rb1980/echo-unified/issues"
+}

@@ -1,0 +1,11 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Echo Unified",
+        "description": "Discover EchoLocal, TECHO5, LibreEcho and EchoMuse devices already registered in Home Assistant. Administer supported entities using existing Home Assistant services. Additional controller/API connections are not configured automatically."
+      }
+    },
+    "abort": {"already_configured": "Echo Unified is already configured."}
+  }
+}
